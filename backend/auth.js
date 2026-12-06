@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const pool = require('./db');
+const { JWT_SECRET } = require('./config');
 
 function requireAuth(req, res, next) {
   const header = req.headers.authorization;
@@ -9,7 +10,7 @@ function requireAuth(req, res, next) {
   const token = header.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'super_secret_cbt_key_12345');
+    const decoded = jwt.verify(token, JWT_SECRET);
     req.user = decoded;
     
     // Update the last_active timestamp silently
