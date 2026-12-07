@@ -19,7 +19,7 @@ async function seed() {
   await client.connect();
   
   // 1. Create Director
-  const hash = await bcrypt.hash('ChangeMe123!', 10);
+  const hash = await bcrypt.hash(process.env.DIRECTOR_PASSWORD || 'ChangeMe123!', 10);
   await client.query(`
     INSERT INTO users (name, email, password_hash, role)
     VALUES ($1, $2, $3, 'director')

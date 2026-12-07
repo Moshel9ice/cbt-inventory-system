@@ -1,4 +1,6 @@
-CREATE TABLE users (
+-- CBT Inventory System schema. Safe to run more than once.
+
+CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   name VARCHAR(100) NOT NULL,
   email VARCHAR(100) UNIQUE NOT NULL,
@@ -8,8 +10,13 @@ CREATE TABLE users (
   is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT NOW()
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS staff_id VARCHAR(20) UNIQUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS image_data TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;
 
-CREATE TABLE services (
+CREATE TABLE IF NOT EXISTS services (
   id SERIAL PRIMARY KEY,
   name VARCHAR(200) NOT NULL,
   official_fee NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -20,7 +27,7 @@ CREATE TABLE services (
   updated_at TIMESTAMP DEFAULT NOW()
 );
 
-CREATE TABLE pending_changes (
+CREATE TABLE IF NOT EXISTS pending_changes (
   id SERIAL PRIMARY KEY,
   service_id INTEGER REFERENCES services(id),
   change_type VARCHAR(10) NOT NULL CHECK (change_type IN ('add','edit','delete')),
@@ -32,7 +39,7 @@ CREATE TABLE pending_changes (
   reviewed_at TIMESTAMP
 );
 
-CREATE TABLE transactions (
+CREATE TABLE IF NOT EXISTS transactions (
   id SERIAL PRIMARY KEY,
   candidate_id VARCHAR(50) UNIQUE NOT NULL,
   service_id INTEGER REFERENCES services(id),
@@ -46,8 +53,18 @@ CREATE TABLE transactions (
   created_at TIMESTAMP DEFAULT NOW(),
   completed_at TIMESTAMP
 );
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS candidate_name VARCHAR(100);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS candidate_phone VARCHAR(20);
 
-CREATE TABLE audit_logs (
+CREATE TABLE IF NOT EXISTS expenses (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  recorded_by INTEGER REFERENCES users(id),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
   id SERIAL PRIMARY KEY,
   user_id INTEGER REFERENCES users(id),
   action VARCHAR(100) NOT NULL,

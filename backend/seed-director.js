@@ -5,7 +5,7 @@ const pool = require('./db');
 async function seed() {
   const name = 'Director';
   const email = 'director@cbt.com';
-  const plainPassword = 'ChangeMe123!';
+  const plainPassword = process.env.DIRECTOR_PASSWORD || 'ChangeMe123!';
 
   const hash = await bcrypt.hash(plainPassword, 10);
 

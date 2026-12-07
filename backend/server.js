@@ -3,6 +3,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('./db');
+const { JWT_SECRET } = require('./config');
 const { requireAuth, requireRole } = require('./auth');
 
 const app = express();
@@ -26,11 +27,11 @@ app.post('/api/auth/login', async (req, res) => {
 
     const token = jwt.sign(
       { id: user.id, role: user.role, name: user.name },
-      process.env.JWT_SECRET || 'super_secret_cbt_key_12345',
+      JWT_SECRET,
       { expiresIn: '8h' }
     );
     res.json({ token, role: user.role, name: user.name, id: user.id, staff_id: user.staff_id, image_data: user.image_data });
-  } catch (err) {
+  } catch (err) { console.error(err);
     res.status(500).json({ error: 'Server error during login' });
   }
 });
@@ -62,7 +63,7 @@ app.post('/api/users', requireAuth, requireRole('director', 'manager'), async (r
     );
     await pool.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'CREATE_USER', { new_user: result.rows[0] }]);
     res.status(201).json(result.rows[0]);
-  } catch (err) {
+  } catch (err) { console.error(err);
     if (err.code === '23505') return res.status(409).json({ error: 'Email or Staff ID already exists' });
     res.status(500).json({ error: 'Server error' });
   }
@@ -76,7 +77,7 @@ app.get('/api/users', requireAuth, requireRole('director', 'manager'), async (re
       FROM users WHERE is_active = TRUE ORDER BY is_online DESC, created_at DESC
     `);
     res.json(result.rows);
-  } catch (err) {
+  } catch (err) { console.error(err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -92,7 +93,7 @@ app.delete('/api/users/:id', requireAuth, requireRole('director', 'manager'), as
     await pool.query('UPDATE users SET is_active = FALSE WHERE id = $1', [id]);
     await pool.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'DELETE_USER', { deleted_user_id: id }]);
     res.json({ message: 'User deleted successfully' });
-  } catch (err) {
+  } catch (err) { console.error(err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -102,7 +103,7 @@ app.get('/api/services', requireAuth, async (req, res) => {
   try {
     const result = await pool.query('SELECT id, name, official_fee, center_fee, total_fee, is_active FROM services WHERE is_active = TRUE ORDER BY name');
     res.json(result.rows);
-  } catch (err) {
+  } catch (err) { console.error(err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -122,7 +123,7 @@ app.post('/api/services', requireAuth, requireRole('director'), async (req, res)
     );
     await pool.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'CREATE_SERVICE', result.rows[0]]);
     res.status(201).json(result.rows[0]);
-  } catch (err) {
+  } catch (err) { console.error(err);
     res.status(500).json({ error: 'Server error while creating service' });
   }
 });
@@ -138,7 +139,7 @@ app.post('/api/pending-changes', requireAuth, requireRole('manager', 'director')
       [service_id || null, change_type, new_data, req.user.id]
     );
     res.status(201).json(result.rows[0]);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.get('/api/pending-changes', requireAuth, requireRole('director'), async (req, res) => {
@@ -149,7 +150,7 @@ app.get('/api/pending-changes', requireAuth, requireRole('director'), async (req
        WHERE pc.status = 'PENDING' ORDER BY pc.created_at DESC`
     );
     res.json(result.rows);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.post('/api/pending-changes/:id/approve', requireAuth, requireRole('director'), async (req, res) => {
@@ -173,7 +174,7 @@ app.post('/api/pending-changes/:id/approve', requireAuth, requireRole('director'
     await client.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'APPROVE_CHANGE', { pending_id: id }]);
     await client.query('COMMIT');
     res.json({ message: 'Change approved and applied' });
-  } catch (err) {
+  } catch (err) { console.error(err);
     await client.query('ROLLBACK'); res.status(500).json({ error: 'Server error' });
   } finally { client.release(); }
 });
@@ -184,7 +185,7 @@ app.post('/api/pending-changes/:id/reject', requireAuth, requireRole('director')
     const result = await pool.query(`UPDATE pending_changes SET status = 'REJECTED', approved_by = $1, reviewed_at = NOW() WHERE id = $2 AND status = 'PENDING' RETURNING id`, [req.user.id, id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Pending change not found' });
     res.json({ message: 'Change rejected' });
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 // --- TRANSACTIONS ---
@@ -231,7 +232,7 @@ app.post('/api/transactions', requireAuth, requireRole('cashier', 'manager', 'di
     await client.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'CREATE_TRANSACTION_BATCH', { candidate: candidate_name, ids: generatedIds }]);
     await client.query('COMMIT');
     res.status(201).json({ message: 'Transactions created successfully', transactions: generatedIds });
-  } catch (err) {
+  } catch (err) { console.error(err);
     await client.query('ROLLBACK'); res.status(500).json({ error: 'Server error while creating transactions' });
   } finally { client.release(); }
 });
@@ -256,7 +257,7 @@ app.get('/api/transactions', requireAuth, async (req, res) => {
     
     const result = await pool.query(query, params);
     res.json(result.rows);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.get('/api/transactions/:candidateId', requireAuth, async (req, res) => {
@@ -268,7 +269,7 @@ app.get('/api/transactions/:candidateId', requireAuth, async (req, res) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Transaction not found' });
     res.json(result.rows[0]);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.patch('/api/transactions/:id/complete', requireAuth, requireRole('staff', 'manager', 'director'), async (req, res) => {
@@ -281,7 +282,7 @@ app.patch('/api/transactions/:id/complete', requireAuth, requireRole('staff', 'm
     if (result.rows.length === 0) return res.status(409).json({ error: 'This transaction has already been completed or does not exist.' });
     await pool.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'COMPLETE_TRANSACTION', result.rows[0]]);
     res.json(result.rows[0]);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 // --- EXPENSES ---
@@ -309,14 +310,14 @@ app.post('/api/expenses', requireAuth, requireRole('cashier', 'director'), async
     const result = await pool.query(`INSERT INTO expenses (title, amount, recorded_by) VALUES ($1, $2, $3) RETURNING id, title, amount, created_at`, [title, Number(amount), req.user.id]);
     await pool.query('INSERT INTO audit_logs (user_id, action, detail) VALUES ($1, $2, $3)', [req.user.id, 'ADD_EXPENSE', result.rows[0]]);
     res.status(201).json(result.rows[0]);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.get('/api/expenses', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(`SELECT e.id, e.title, e.amount, e.created_at, u.name AS recorded_by_name FROM expenses e LEFT JOIN users u ON u.id = e.recorded_by ORDER BY e.created_at DESC`);
     res.json(result.rows);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 // --- DASHBOARD ---
@@ -341,7 +342,7 @@ app.get('/api/dashboard/summary', requireAuth, requireRole('director', 'manager'
     const netProfit = centerRevenue - expenses;
 
     res.json({ period, grouped: grouped.rows, overall: { ...overall.rows[0], total_expenses: expenses, net_profit: netProfit }, by_service: byService.rows });
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.get('/api/dashboard/staff-performance', requireAuth, requireRole('director', 'manager'), async (req, res) => {
@@ -362,7 +363,7 @@ app.get('/api/dashboard/staff-performance', requireAuth, requireRole('director',
       GROUP BY u.name, u.staff_id ORDER BY total_center_revenue DESC
     `);
     res.json(result.rows);
-  } catch (err) { res.status(500).json({ error: 'Server error' }); }
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
 app.listen(process.env.PORT || 3000, () => {
